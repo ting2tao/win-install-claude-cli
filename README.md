@@ -1,6 +1,6 @@
 # win-install-claude-cli
 
-在 Windows 上一键安装 Claude Code CLI、Claude Desktop 和 CC-Switch。重复运行时会跳过已检测到的应用。
+面向中国大陆网络的 Windows 一键安装脚本，支持 Claude Code CLI、Claude Desktop 和 CC-Switch。重复运行时会跳过已检测到的应用。
 
 ## 包含文件
 
@@ -27,7 +27,7 @@
 | 3/8 | 缺少 Node.js 时安装 LTS，低于 22 时升级 |
 | 4/8 | 配置 npm 镜像源（npmmirror） |
 | 5/8 | 检测 Claude Code CLI，缺少时通过 npm 安装最新版 |
-| 6/8 | 检测 Claude Desktop，缺少时通过 WinGet 安装 |
+| 6/8 | 检测 Claude Desktop，缺少时优先从 Microsoft Store 安装 |
 | 7/8 | 检测 CC-Switch，缺少时安装 4.0.9 并创建桌面快捷方式 |
 | 8/8 | 显示安装结果与下一步配置说明 |
 
@@ -43,12 +43,14 @@
 ## 网络要求
 
 - Node.js 和 npm 通过 npmmirror 国内镜像下载
-- Claude Desktop 需要 Windows 的 [App Installer（WinGet）](https://learn.microsoft.com/windows/package-manager/winget/#install-winget)，并需要访问 WinGet 源及 Anthropic 的下载服务
+- Claude Desktop 通过 Windows 的 App Installer（WinGet）优先从 Microsoft Store 下载。商店渠道失败时，脚本会尝试 WinGet 社区源，后者需要访问 Anthropic 的下载服务器。 [安装 WinGet](https://learn.microsoft.com/windows/package-manager/winget/#install-winget) · [Claude 中国区商店页面](https://apps.microsoft.com/detail/9p6k58ths811?hl=zh-CN&gl=CN)
 - CC-Switch 优先使用本地 MSI，未找到时从 GitHub 下载
 
 ## 安装后配置
 
-在 Windows 开始菜单打开 **Claude**，登录后即可使用桌面版。使用 API 方式运行 **Claude Code CLI** 时，按需配置 API 密钥和服务地址：
+在 Windows 开始菜单打开 **Claude**。使用 Claude 官方服务仍取决于 Anthropic 的地区政策。 [Anthropic 支持地区](https://www.anthropic.com/legal/supported-regions)
+
+使用 API 方式运行 **Claude Code CLI** 时，按需配置 API 密钥和服务地址：
 
 ```powershell
 # 临时配置（当前会话有效）
@@ -114,7 +116,7 @@ npm install -g --include=optional @anthropic-ai/claude-code@latest --registry ht
 
 ### Claude Desktop 安装失败
 
-可以在 Microsoft Store 安装或更新 **应用安装程序（App Installer）** 后重试，也可以手动下载并安装。 [Claude 官方下载](https://claude.com/download)
+先在 Microsoft Store 安装或更新 **应用安装程序（App Installer）** 后重试。也可以打开商店中的 **Claude** 页面，确认发行方是 **Anthropic, PBC**，然后选择安装。 [Claude 中国区商店页面](https://apps.microsoft.com/detail/9p6k58ths811?hl=zh-CN&gl=CN)
 
 ### SETUP 没有后缀
 

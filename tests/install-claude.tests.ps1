@@ -36,8 +36,9 @@ function Ensure-NpmGlobalPath {}
 function claude {}
 function winget.exe {}
 function Get-AppxPackage {
-    if ($script:appxInstalled) {
-        [pscustomobject]@{ PackageFamilyName = 'Claude_pzs8sxrjxfjjc' }
+    param($Name)
+    if ($script:appxFamily -and ($script:appxFamily -split '_')[0] -like $Name) {
+        [pscustomobject]@{ PackageFamilyName = $script:appxFamily }
     }
 }
 function Get-ItemProperty { $script:registeredApp }
@@ -49,13 +50,17 @@ function Get-CommandText {
         return @{ ExitCode = 1; Text = '' }
     }
 
-    $script:wingetCalls += $Arguments[0]
-    Assert-Equal 'Anthropic.Claude' $Arguments[2] 'Exact desktop package ID'
-    if ($Arguments[0] -eq 'list') {
-        return @{ ExitCode = $script:wingetListCode; Text = '' }
+    $source = $Arguments[[array]::IndexOf($Arguments, '--source') + 1]
+    $packageId = @{ msstore = '9P6K58THS811'; winget = 'Anthropic.Claude' }
+    Assert-Equal $packageId[$source] $Arguments[2] 'Exact desktop package ID'
+    $call = "$($Arguments[0]):$source"
+    $script:wingetCalls += $call
+    if (-not $script:wingetResults.ContainsKey($call)) { throw "Unexpected WinGet call: $call" }
+    if ($Arguments[0] -eq 'install') {
+        Assert-Equal $true ($Arguments -contains '--no-upgrade') 'Do not upgrade if app appears after detection'
+        if ($script:appxAfterInstall) { $script:appxFamily = $script:appxAfterInstall }
     }
-    Assert-Equal $true ($Arguments -contains '--no-upgrade') 'Do not upgrade if app appears after detection'
-    return @{ ExitCode = $script:wingetInstallCode; Text = '' }
+    return @{ ExitCode = $script:wingetResults[$call]; Text = '' }
 }
 
 function Install-NpmPackage {
@@ -81,40 +86,57 @@ Assert-Equal $true (Ensure-ClaudeCode) 'Missing Claude Code'
 Assert-Equal 1 $script:npmInstallCount 'Install Claude Code once'
 
 $script:wingetCalls = @()
-$script:appxInstalled = $true
+$script:wingetResults = @{}
+$script:appxFamily = 'Claude_pzs8sxrjxfjjc'
 Assert-Equal $true (Ensure-ClaudeDesktop) 'Existing Claude Desktop MSIX'
 Assert-Equal '' ($script:wingetCalls -join ',') 'Skip WinGet for existing MSIX'
 
-$script:appxInstalled = $false
+$script:appxFamily = 'AnthropicPBC.Claude_fnn82j28hfe8t'
+Assert-Equal $true (Ensure-ClaudeDesktop) 'Existing Microsoft Store Claude Desktop'
+Assert-Equal '' ($script:wingetCalls -join ',') 'Skip both sources for existing Store package'
+
+$script:appxFamily = $null
 $script:registeredApp = [pscustomobject]@{ DisplayName = 'Claude'; Publisher = 'Anthropic, PBC' }
 Assert-Equal $true (Ensure-ClaudeDesktop) 'Existing Claude Desktop via legacy installer'
 Assert-Equal '' ($script:wingetCalls -join ',') 'Skip WinGet for existing legacy install'
 
 $script:registeredApp = $null
-$script:wingetListCode = 0
-Assert-Equal $true (Ensure-ClaudeDesktop) 'Existing Claude Desktop via WinGet'
-Assert-Equal 'list' ($script:wingetCalls -join ',') 'Skip desktop install'
+$notFound = 0x8A150014
+$script:wingetResults = @{ 'list:msstore' = 0 }
+Assert-Equal $true (Ensure-ClaudeDesktop) 'Existing Claude Desktop listed by the Store source'
+Assert-Equal 'list:msstore' ($script:wingetCalls -join ',') 'Skip desktop install'
 
 $script:wingetCalls = @()
-$script:wingetListCode = -1978335212
-$script:wingetInstallCode = 0
-Assert-Equal $true (Ensure-ClaudeDesktop) 'Missing Claude Desktop'
-Assert-Equal 'list,install' ($script:wingetCalls -join ',') 'Install missing desktop app once'
+$script:wingetResults = @{ 'list:msstore' = $notFound; 'install:msstore' = 0 }
+Assert-Equal $true (Ensure-ClaudeDesktop) 'Install missing Claude Desktop from the Microsoft Store'
+Assert-Equal 'list:msstore,install:msstore' ($script:wingetCalls -join ',') 'Use the Microsoft Store first'
 
 $script:wingetCalls = @()
-$script:wingetInstallCode = 0x8A150061
+$script:wingetResults['install:msstore'] = 0x8A150061
 Assert-Equal $true (Ensure-ClaudeDesktop) 'Desktop installed between check and installation'
-Assert-Equal 'list,install' ($script:wingetCalls -join ',') 'WinGet skips an app installed concurrently'
+Assert-Equal 'list:msstore,install:msstore' ($script:wingetCalls -join ',') 'WinGet skips an app installed concurrently'
 
 $script:wingetCalls = @()
-$script:wingetInstallCode = -1978335195
-Assert-Equal $false (Ensure-ClaudeDesktop) 'Desktop installer failed'
-Assert-Equal 'list,install' ($script:wingetCalls -join ',') 'Report failed desktop install'
+$script:wingetResults = @{ 'list:msstore' = $notFound; 'install:msstore' = 1; 'list:winget' = $notFound; 'install:winget' = 0 }
+Assert-Equal $true (Ensure-ClaudeDesktop) 'Use the community source if the Store download fails'
+Assert-Equal 'list:msstore,install:msstore,list:winget,install:winget' ($script:wingetCalls -join ',') 'Try both sources in order'
 
 $script:wingetCalls = @()
-$script:wingetListCode = 1
-Assert-Equal $false (Ensure-ClaudeDesktop) 'WinGet detection failed'
-Assert-Equal 'list' ($script:wingetCalls -join ',') 'Do not install when detection fails'
+$script:appxAfterInstall = 'AnthropicPBC.Claude_fnn82j28hfe8t'
+Assert-Equal $true (Ensure-ClaudeDesktop) 'Store registered Claude despite reporting an error'
+Assert-Equal 'list:msstore,install:msstore' ($script:wingetCalls -join ',') 'Do not install a second package identity'
+$script:appxAfterInstall = $null
+$script:appxFamily = $null
+
+$script:wingetCalls = @()
+$script:wingetResults = @{ 'list:msstore' = 1; 'list:winget' = 0 }
+Assert-Equal $true (Ensure-ClaudeDesktop) 'Existing Claude Desktop listed by the community source'
+Assert-Equal 'list:msstore,list:winget' ($script:wingetCalls -join ',') 'Skip desktop install if already installed'
+
+$script:wingetCalls = @()
+$script:wingetResults['list:winget'] = 1
+Assert-Equal $false (Ensure-ClaudeDesktop) 'Both source checks failed'
+Assert-Equal 'list:msstore,list:winget' ($script:wingetCalls -join ',') 'Do not install when both checks fail'
 
 $CcSwitchVersion = 'v4.0.9'
 $CcSwitchMsiFile = 'CC-Switch-v4.0.9-Windows.msi'

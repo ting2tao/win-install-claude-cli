@@ -131,7 +131,7 @@ function Confirm-Installation {
     Write-Host ""
     Write-Host "  [1] Node.js LTS          来源：npmmirror.com（国内镜像）"
     Write-Host "  [2] Claude Code CLI       来源：registry.npmmirror.com（npm 镜像）"
-    Write-Host "  [3] Claude Desktop        来源：WinGet（Anthropic.Claude）"
+    Write-Host "  [3] Claude Desktop        来源：Microsoft Store 优先，WinGet 社区源备用"
     Write-Host "  [4] CC-Switch $CcSwitchVersion    来源：本地 MSI 或 GitHub"
     Write-Host ""
     Write-Host "  以上操作将修改系统 PATH 和 npm 全局配置。" -ForegroundColor DarkGray
@@ -390,14 +390,19 @@ function Get-RegisteredDesktopApps {
     Get-ItemProperty -Path $uninstallKeys -ErrorAction SilentlyContinue
 }
 
+function Test-ClaudeDesktopAppx {
+    if (-not (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue)) { return $false }
+
+    $packageFamilies = @('AnthropicPBC.Claude_fnn82j28hfe8t', 'Claude_pzs8sxrjxfjjc')
+    $package = Get-AppxPackage -Name '*Claude' -ErrorAction SilentlyContinue |
+        Where-Object { $_.PackageFamilyName -in $packageFamilies } | Select-Object -First 1
+    return ($null -ne $package)
+}
+
 function Ensure-ClaudeDesktop {
-    if (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) {
-        $package = Get-AppxPackage -Name Claude -ErrorAction SilentlyContinue |
-            Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' }
-        if ($package) {
-            Write-OK '已安装 Claude Desktop，跳过'
-            return $true
-        }
+    if (Test-ClaudeDesktopAppx) {
+        Write-OK '已安装 Claude Desktop，跳过'
+        return $true
     }
 
     $legacy = Get-RegisteredDesktopApps | Where-Object {
@@ -411,41 +416,48 @@ function Ensure-ClaudeDesktop {
 
     if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
         Write-Fail '找不到 WinGet，请安装或更新 Windows 的 App Installer 后重试'
-        Write-Info '也可从 https://claude.com/download 手动安装 Claude Desktop'
+        Write-Info '也可打开 Microsoft Store 安装：https://apps.microsoft.com/detail/9p6k58ths811?hl=zh-CN&gl=CN'
         return $false
     }
 
-    $packageArgs = @('--id', 'Anthropic.Claude', '--exact', '--source', 'winget',
-                     '--accept-source-agreements', '--disable-interactivity')
-    $listed = Get-CommandText 'winget.exe' (@('list') + $packageArgs)
-    if ($listed.ExitCode -eq 0) {
-        Write-OK '已安装 Claude Desktop，跳过'
-        return $true
+    $sources = @(
+        @{ Name = 'msstore'; Id = '9P6K58THS811'; Label = 'Microsoft Store' },
+        @{ Name = 'winget'; Id = 'Anthropic.Claude'; Label = 'WinGet 社区源' }
+    )
+    foreach ($source in $sources) {
+        $packageArgs = @('--id', $source.Id, '--exact', '--source', $source.Name,
+                         '--accept-source-agreements', '--disable-interactivity')
+        $listed = Get-CommandText 'winget.exe' (@('list') + $packageArgs)
+        if ($listed.ExitCode -eq 0) {
+            Write-OK '已安装 Claude Desktop，跳过'
+            return $true
+        }
+
+        # 0x8A150014 means this source found no installed package.
+        if ($listed.ExitCode -ne 0x8A150014) {
+            Write-Warn "无法通过 $($source.Label) 检查 Claude Desktop（退出码 $($listed.ExitCode)）"
+            Write-Info $listed.Text
+            continue
+        }
+
+        Write-Info "通过 $($source.Label) 安装 Claude Desktop，请稍等..."
+        $result = Get-CommandText 'winget.exe' (@('install') + $packageArgs +
+            @('--no-upgrade', '--silent', '--accept-package-agreements'))
+        if ($result.ExitCode -eq 0) {
+            Write-OK 'Claude Desktop 安装完成'
+            return $true
+        }
+        # A failed installer may still have registered a package under a different identity.
+        if ($result.ExitCode -in @(0x8A150061, 0x8A15010D) -or (Test-ClaudeDesktopAppx)) {
+            Write-OK '已检测到 Claude Desktop，跳过后续安装'
+            return $true
+        }
+        Write-Warn "$($source.Label) 安装 Claude Desktop 失败（退出码 $($result.ExitCode)）"
+        Write-Info $result.Text
     }
 
-    # 0x8A150014 means WinGet found no installed package.
-    if ($listed.ExitCode -ne -1978335212) {
-        Write-Fail "无法通过 WinGet 检查 Claude Desktop（退出码 $($listed.ExitCode)）"
-        Write-Info $listed.Text
-        return $false
-    }
-
-    Write-Info '通过 WinGet 安装 Claude Desktop，请稍等...'
-    $result = Get-CommandText 'winget.exe' (@('install') + $packageArgs +
-        @('--no-upgrade', '--silent', '--accept-package-agreements'))
-    if ($result.ExitCode -eq 0) {
-        Write-OK 'Claude Desktop 安装完成'
-        return $true
-    }
-    # WinGet can detect an existing package again before invoking its installer.
-    if ($result.ExitCode -in @(0x8A150061, 0x8A15010D)) {
-        Write-OK '已安装 Claude Desktop，跳过'
-        return $true
-    }
-
-    Write-Fail "Claude Desktop 安装失败（退出码 $($result.ExitCode)）"
-    Write-Info $result.Text
-    Write-Info '可手动下载：https://claude.com/download'
+    Write-Fail 'Claude Desktop 安装失败'
+    Write-Info '可打开 Microsoft Store 安装：https://apps.microsoft.com/detail/9p6k58ths811?hl=zh-CN&gl=CN'
     return $false
 }
 
@@ -627,7 +639,7 @@ Write-Host "================================================" -ForegroundColor G
 Write-Host "   安装检查完成"
 Write-Host "================================================" -ForegroundColor Green
 Write-Host ""
-Write-Host "  从 Windows 开始菜单打开 Claude，登录后使用桌面版。"
+Write-Host "  从 Windows 开始菜单打开 Claude。官方服务可用性取决于 Anthropic 的支持地区。"
 Write-Host ""
 Write-Host "  当前会话临时配置：" -ForegroundColor Yellow
 Write-Host '    $env:ANTHROPIC_API_KEY  = "your-api-key"'
