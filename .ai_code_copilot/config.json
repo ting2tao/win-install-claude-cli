@@ -1,0 +1,6 @@
+{
+  "githubWorkflow": {
+    "issuePolicy": "manual",
+    "finishMode": "manual"
+  }
+}

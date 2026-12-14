@@ -1,138 +1,61 @@
-# win-install-claude-cli
+# Windows 一键安装 Claude
 
-面向中国大陆网络的 Windows 一键安装脚本，支持 Claude Code CLI、Claude Desktop 和 CC-Switch。重复运行时会跳过已检测到的应用。
+目标电脑只使用 ZIP 内的文件，可以断网安装 Node.js、npm、Claude Code、Claude Desktop、WebView2 和 CC-Switch。安装器不调用 WinGet、Microsoft Store 或远程安装脚本。Claude 登录、模型调用、自动更新和 Cowork 的虚拟化配置不在安装范围内。
 
-## 包含文件
+## 在新电脑上安装
 
-| 文件 | 说明 |
-|------|------|
-| `SETUP.bat` | 双击运行的启动脚本 |
-| `install-claude.ps1` | PowerShell 安装主脚本 |
-| `CC-Switch-v4.0.9-Windows.msi` | CC-Switch 桌面客户端安装包 |
+1. 在「设置 → 系统 → 系统信息」查看系统类型。Intel / AMD 64 位电脑使用 `Claude-Windows-x64.zip`，ARM64 电脑使用 `Claude-Windows-arm64.zip`。
+2. 使用本机管理员账户登录。将可信来源的 ZIP **全部解压**到本地文件夹，保留 `files` 子目录。不要在压缩包内直接运行。
+3. 双击 **SETUP.bat**，在 Windows 用户账户控制窗口确认。无需预装 Node、Python、Git 或 WinGet。请勿切换到另一个管理员账户，Claude Desktop 和 CLI 安装到当前用户。
+4. 等待检查结束。提示重启时重启电脑，若还有未完成项，再运行一次同一个入口。
 
-## 安装步骤
+需要支持 MSIX 的 Windows 10/11 x64 或 ARM64、Windows PowerShell 5.1 和 Windows Installer。当前 Desktop 要求系统内部版本至少为 19041。系统策略禁止安装 MSIX、禁用 Windows Installer 或缺少可信签名证书时可能无法安装。安装器不会修改这些安全设置。
 
-1. 将 3 个文件放在同一个文件夹
-2. 右键 `SETUP.bat` -> **以管理员身份运行**
-3. 等待安装完成
+### 如何检查
 
-## 安装内容
-
-脚本自动完成以下 8 个步骤：
-
-| 步骤 | 内容 |
-|------|------|
-| 1/8 | 检查 PowerShell 版本（需要 5.1+） |
-| 2/8 | 检查管理员权限 |
-| 3/8 | 缺少 Node.js 时安装 LTS，低于 22 时升级 |
-| 4/8 | 配置 npm 镜像源（npmmirror） |
-| 5/8 | 检测 Claude Code CLI，缺少时通过 npm 安装最新版 |
-| 6/8 | 检测 Claude Desktop，缺少时优先从 Microsoft Store 安装 |
-| 7/8 | 检测 CC-Switch，缺少时安装 4.0.9 并创建桌面快捷方式 |
-| 8/8 | 显示安装结果与下一步配置说明 |
-
-## 安全措施
-
-| 措施 | 说明 |
-|------|------|
-| 安装前确认 | 脚本启动后显示将要安装的内容，用户确认后才继续 |
-| MSI 数字签名验证 | Node.js 和 CC-Switch 安装前验证 Authenticode 签名 |
-| SHA256 哈希校验 | Node.js 下载后与官方 SHASUMS256 比对，防止文件被篡改 |
-| npm registry 锁定 | 强制使用 npmmirror 镜像，避免被劫持到不受信任的源 |
-
-## 网络要求
-
-- Node.js 和 npm 通过 npmmirror 国内镜像下载
-- Claude Desktop 通过 Windows 的 App Installer（WinGet）优先从 Microsoft Store 下载。商店渠道失败时，脚本会尝试 WinGet 社区源，后者需要访问 Anthropic 的下载服务器。 [安装 WinGet](https://learn.microsoft.com/windows/package-manager/winget/#install-winget) · [Claude 中国区商店页面](https://apps.microsoft.com/detail/9p6k58ths811?hl=zh-CN&gl=CN)
-- CC-Switch 优先使用本地 MSI，未找到时从 GitHub 下载
-
-## 安装后配置
-
-在 Windows 开始菜单打开 **Claude**。使用 Claude 官方服务仍取决于 Anthropic 的地区政策。 [Anthropic 支持地区](https://www.anthropic.com/legal/supported-regions)
-
-使用 API 方式运行 **Claude Code CLI** 时，按需配置 API 密钥和服务地址：
-
-```powershell
-# 临时配置（当前会话有效）
-$env:ANTHROPIC_API_KEY  = "your-api-key"
-$env:ANTHROPIC_BASE_URL = "https://你的中转地址"
-
-# 永久写入用户环境变量
-[Environment]::SetEnvironmentVariable("ANTHROPIC_API_KEY", "your-api-key", "User")
-[Environment]::SetEnvironmentVariable("ANTHROPIC_BASE_URL", "https://你的中转地址", "User")
-```
-
-> 注意：`ANTHROPIC_BASE_URL` 是否带 `/v1` 取决于你的中转服务商。
-
-## 启动 Claude Code
-
-安装并配置好 API 后，可以通过以下方式启动：
-
-1. 按 `Win + R` 打开运行窗口
-2. 输入 `cmd`，回车打开命令提示符
-3. 输入 `claude`，回车进入交互模式
+重新打开 **CMD** 并执行以下命令。新安装的版本应与 ZIP 里的 `versions.json` 对应。
 
 ```cmd
-claude
-```
-
-进入交互模式后可以直接与 Claude 对话，输入问题后回车即可。
-
-其他常用命令：
-
-```cmd
-# 单次提问（不进入交互模式）
-claude -p "你好"
-
-# 查看版本
+node --version
+npm --version
 claude --version
-
-# 查看帮助
-claude --help
 ```
 
-## 常见问题
+在开始菜单打开 Claude，在桌面打开 CC-Switch。登录和使用在线服务需要相应账户及网络条件。配置 API 服务时，请按照服务商文档设置用户环境变量，不要将密钥写进安装包。
 
-### 执行策略报错
+- **退出码 0** 表示各项检查通过。**3010** 表示需要重启。其他非零值表示有未完成项，请查看窗口内的组件名称和错误。
+- 文件缺失、摘要错误或架构不匹配时，安装器会在执行任何安装包前停止。请从可信来源重新获取对应的完整 ZIP。
+- 重复运行会保留可用的既有组件，修复缺失的 CC-Switch 快捷方式。该入口用于新机部署，不会强制升级所有旧版或降级现有版本。
 
-如果遇到"在此系统上禁止运行脚本"，在 PowerShell 中执行：
+## 制作最新安装包
 
-```powershell
-Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
+只有打包电脑需要联网，且需要能访问 GitHub、Anthropic、Microsoft、Node.js、npm 和 npmmirror。使用 Python 3.11+、curl、已登录的 GitHub CLI 和 PyYAML。在仓库根目录运行以下命令。
+
+```sh
+python3 -m pip install PyYAML
+python3 prepare.py
 ```
 
-### Node.js 安装失败
+使用 `python3 prepare.py --arch x64` 或 `python3 prepare.py --arch arm64` 可只生成一套。将 `dist/` 下对应的 ZIP 交给目标电脑，另行提供同目录下的 ZIP SHA-256 文件 供收件人核对。仓库根目录的脚本是模板，单独拷贝源码或历史 MSI 不能完成安装。打包脚本只读取并下载资源，不会上传文件。
 
-- 确保以管理员身份运行
-- 可手动下载安装：https://npmmirror.com/mirrors/node/
+每次运行重新查询版本。离线包固定在**制作时**的版本。要获取新版本，重新打包并使用新的 ZIP。若上游尚未同步、下载中断或校验失败，本次构建会报错，不能将上次的 ZIP 当作本次结果。
 
-### Claude Code 安装失败
+| 组件 | 打包依据与安装方式 |
+| --- | --- |
+| Node.js | 官方最新 LTS 列表与 SHA-256，从国内镜像获取 MSI |
+| npm | 官方 latest 与 SHA-512，从国内镜像获取 tgz，使用本地 Node 离线更新 npm，不更改全局镜像源 |
+| Claude Code | 官方 latest 指定的 Windows 架构依赖与 SHA-512，从国内镜像获取原生程序，安装到当前用户的 LocalAppData 下并加入用户 PATH |
+| Claude Desktop | 核对 Anthropic 最新正式版 MSIX 跳转与微软 WinGet 清单摘要，用 Add-AppxPackage 注册 |
+| WebView2 | 微软 WinGet 清单内版本号最高的稳定版独立运行库，已安装时跳过 |
+| CC-Switch | GitHub 最新正式版对应架构的 MSI 与发布摘要。先验证 WebView2，再跳过 MSI 内嵌的联网下载步骤 |
 
-手动执行：
+安装包文件的 SHA-256 写入生成的 PowerShell 脚本，用于检测损坏或替换。脚本与文件一起被替换时，内部校验不能证明来源，因此要通过可信渠道核对整个 ZIP。不要关闭 Defender 或导入未知证书。
 
-```powershell
-npm install -g --include=optional @anthropic-ai/claude-code@latest --registry https://registry.npmmirror.com
+## 验证
+
+```sh
+python3 -m unittest discover -s tests
+pwsh -NoProfile -File tests/install-claude.tests.ps1
 ```
 
-### Claude Desktop 安装失败
-
-先在 Microsoft Store 安装或更新 **应用安装程序（App Installer）** 后重试。也可以打开商店中的 **Claude** 页面，确认发行方是 **Anthropic, PBC**，然后选择安装。 [Claude 中国区商店页面](https://apps.microsoft.com/detail/9p6k58ths811?hl=zh-CN&gl=CN)
-
-### SETUP 没有后缀
-
-Windows 默认隐藏已知文件类型的扩展名，`SETUP.bat` 显示为 `SETUP` 是正常的，双击即可运行。如需显示后缀：文件资源管理器 -> 查看 -> 显示 -> 文件扩展名。
-
-### 双击 SETUP.bat 窗口闪退
-
-常见原因及解决方法：
-
-| 原因 | 解决方法 |
-|------|----------|
-| 路径包含空格或中文 | 将文件放在 `C:\tools\` 等简单路径下 |
-| PowerShell 被禁用 | 管理员 CMD 运行 `powershell Set-ExecutionPolicy RemoteSigned` |
-| 非管理员运行 | 右键 SETUP.bat -> 以管理员身份运行 |
-| Windows Defender 拦截 | 将脚本所在目录加入排除项 |
-
-### Volta 用户 npm 安装报错
-
-使用 Volta 管理 Node.js 的用户，如果遇到 npm 参数解析错误，请更新到最新版脚本（已用 `cmd /c` 绕过 PowerShell 5.1 兼容问题）。
+上述测试模拟 Windows 安装命令。实际验收需在两个架构的干净 Windows 环境断网解压并运行，重启后核对三个命令、Desktop 注册和两个图形应用，再执行一次检查是否跳过已安装组件。
